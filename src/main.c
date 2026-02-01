@@ -16,9 +16,9 @@ typedef struct {
 } ScreenS;
 
 typedef struct {
-    int w;
-    int h;
-} RectSize;
+    const char* heroName;
+    const char* panelText;
+} Scene;
 
 char* copyTextByCodepoints(const char* src, int count)
 {
@@ -38,34 +38,67 @@ char* copyTextByCodepoints(const char* src, int count)
     out[bytes] = '\0';
     return out;
 }
+static inline void drawTextPanel(Scene scn, ScreenS* scr, Color clr, Font font) {
+    const float spacing = 0.0f;
+    const float gapX = scr->sw / (float)widthGapPanelMultiplier;
+    const float gapY = scr->sh / (float)heightGapPanelMultiplier;
 
-static inline void drawTextPanel(const char* text, ScreenS* scr, Color clr, Font font) {
-    RectSize gap = { scr->sw / widthGapPanelMultiplier, scr->sh / heightGapPanelMultiplier };
-    Rectangle rctext = {gap.w + textWidthGap, scr->sh - (scr->sh / heightPanelMultiplier - gap.h) - gap.h, (scr->sw - gap.w * 2) - textWidthGap, 
-        scr->sh / heightPanelMultiplier - gap.h};
-    DrawRectangle(gap.w, scr->sh - (scr->sh / heightPanelMultiplier - gap.h) - gap.h, scr->sw - gap.w * 2, scr->sh / heightPanelMultiplier - gap.h, clr);
-    float spacing = .0f;
+    const float panelH = scr->sh / (float)heightPanelMultiplier - gapY;
+    const float panelY = scr->sh - panelH - gapY;
+    const float panelX = gapX;
+    const float panelW = scr->sw - gapX * 2.0f;
+
+    const float textX = panelX + (float)textWidthGap;
+    const float textY = panelY;
+    const float textW = panelW - (float)textWidthGap;
+    const float textH = panelH;
+    const Rectangle rcText = { textX, textY, textW, textH };
+    DrawRectangle((int)panelX, (int)panelY, (int)panelW, (int)panelH, clr);
+
+    const float heroPad = 5.0f;
+    const float heroBoxPad = 10.0f;
+    const float heroGapX = panelX + 15.0f;
+    const float heroFontSize = 24.0f;
+    const float heroSpacing = 1.0f;
+    const Vector2 heroTextSize = MeasureTextEx(font, scn.heroName, heroFontSize, heroSpacing);
+
+    const float heroBoxW = heroTextSize.x + heroBoxPad;
+    const float heroBoxH = heroTextSize.y + heroBoxPad;
+    const float heroBoxX = heroGapX;
+    const float heroBoxY = panelY - heroBoxH;
+    DrawRectangle((int)heroBoxX, (int)heroBoxY, (int)heroBoxW, (int)heroBoxH, clr);
+
+    const float heroTextX = heroBoxX + heroPad;
+    const float heroTextY = heroBoxY + heroPad;
+    DrawTextEx(font, scn.heroName, (Vector2){ heroTextX, heroTextY }, heroFontSize, heroSpacing, RAYWHITE);
+
+    const float maxFontSize = scr->sh / 16.0f;
+    const float minFontSize = 6.0f;
+    const char *fullText = scn.panelText;
+
     if (textAnim) {
-        int total = GetCodepointCount(text);
+        const int total = GetCodepointCount(fullText);
 
         if (writedTextIndex < 0) writedTextIndex = 0;
         if (writedTextIndex > total) writedTextIndex = total;
-        char* cutedText = copyTextByCodepoints(text, writedTextIndex);
-        float size = FitFontSize(font, cutedText, rctext, scr->sh / 16, 6.0f, spacing);
-        DrawTextWrapped(font, cutedText, rctext, size, spacing, RAYWHITE);
-        free(cutedText);
+
+        char *cutText = copyTextByCodepoints(fullText, writedTextIndex);
+
+        const float fitted = FitFontSize(font, cutText, rcText, maxFontSize, minFontSize, spacing);
+        DrawTextWrapped(font, cutText, rcText, fitted, spacing, RAYWHITE);
+
+        free(cutText);
 
         writedTextIndex++;
 
-        if (writedTextIndex > total)
-        {
+        if (writedTextIndex > total) {
             writedTextIndex = 0;
             textAnim = 0;
         }
     }
     else {
-        float size = FitFontSize(font, text, rctext, scr->sh / 16, 6.0f, spacing);
-        DrawTextWrapped(font, text, rctext, size, spacing, RAYWHITE);
+        const float fitted = FitFontSize(font, fullText, rcText, maxFontSize, minFontSize, spacing);
+        DrawTextWrapped(font, fullText, rcText, fitted, spacing, RAYWHITE);
     }
 }
 
@@ -119,10 +152,10 @@ static inline void drawImageBackground(Texture2D imtx, ScreenS* scr, Color* tint
         DrawTexturePro(imtx, src, dst, (Vector2){0, 0}, .0f, *tint);
 }
 
-void drawInterface(ScreenS* scr, Font panelFont, Font menuFont, Color* tint) {
+void drawInterface(ScreenS* scr, Font panelFont, Font menuFont, Color* tint, Scene scn) {
         if (showInterface) {
             if (!IsKeyDown(KEY_SPACE)) {
-                drawTextPanel("Соси мой хуй уебище ебаное я всю твою семью ебал, я мать твою ебал, бабушку твою ебал, деда твоего ебал мразота пидорасливая. СУКААААААААААААААААААААААААААААААААА А А А А. А А А А А. А А. А А. А. А А hjsfgh jdfhg fdjhg josfhd jgldfshjlg hafjlghdjflgh jdlfg jdfhgjl hdfjg dfhgjl dfhlgj dfhjghjdlf hgdjf hgjldfh gjld hlj ", scr, (Color){0, 0, 0, 125}, panelFont);
+                drawTextPanel(scn, scr, (Color){0, 0, 0, 125}, panelFont);
                 drawTextMenu(scr, menuFont);
                 *tint = WHITE;
             }
@@ -131,6 +164,20 @@ void drawInterface(ScreenS* scr, Font panelFont, Font menuFont, Color* tint) {
             *tint = (Color){255, 255, 255, 125};
             drawMenuButton("Return Interface", scr, (Vector2){10, 10}, 64, menuFont, 2, changeInterface);
         }
+}
+
+void resolutionControl(ScreenS* scr, int* lastW, int* lastH) {
+    if (scr->sw != *lastW || scr->sh != *lastH) {
+        if (scr->sw != *lastW) {
+            scr->sh = (int)(scr->sw * 9.0f / 16.0f);
+        }
+        else {
+            scr->sw = (int)(scr->sh * 16.0f / 9.0f);
+        }
+        SetWindowSize(scr->sw, scr->sh);
+        *lastW = scr->sw;
+        *lastH = scr->sh;
+    }
 }
 
 int main(void) {
@@ -142,8 +189,8 @@ int main(void) {
     Font panelFont = LoadCyrillicFont(textPanelFont, fontLoadSize);
     Font menuFont = LoadCyrillicFont(textMenuFont, fontLoadSize);
     Image img = loadBackgroundByID(1);
+    Scene scn = (Scene) {"мразота", "хуй"};
     Color tint = WHITE;
-    ImageResize(&img, scr.sw, scr.sh);
     Texture2D imtx = LoadTextureFromImage(img);
     UnloadImage(img);
 
@@ -151,22 +198,11 @@ int main(void) {
         scr = (ScreenS){ GetScreenWidth(), GetScreenHeight() };
         static int lastW = 1280;
         static int lastH = 720;
-
-        if (scr.sw != lastW || scr.sh != lastH) {
-            if (scr.sw != lastW) {
-                scr.sh = (int)(scr.sw * 9.0f / 16.0f);
-            }
-            else {
-                scr.sw = (int)(scr.sh * 16.0f / 9.0f);
-            }
-            SetWindowSize(scr.sw, scr.sh);
-            lastW = scr.sw;
-            lastH = scr.sh;
-        }
+        resolutionControl(&scr, &lastW, &lastH);
         BeginDrawing();
         ClearBackground(BLACK);
         drawImageBackground(imtx, &scr, &tint);
-        drawInterface(&scr, panelFont, menuFont, &tint);
+        drawInterface(&scr, panelFont, menuFont, &tint, scn);
         EndDrawing();
     }
     UnloadTexture(imtx);
